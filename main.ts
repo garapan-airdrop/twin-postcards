@@ -1,30 +1,44 @@
-// Twin Postcards hand-in (Node 22, standard library only).
-// Copies game/ and screenshots/ from beside this file into the output
-// directory (/output in the grader, MAKEFUN_OUTPUT_DIR locally) and
-// writes dossier.json with the vendored make.fun library. The output
-// directory itself is never removed — only its contents are refreshed,
-// so a second run writes exactly the same bytes as the first.
+// Twin Postcards — entrypoint hand-in.
+// Menyiapkan folder output untuk penilaian: menyalin build game beserta
+// screenshot-nya, lalu menulis dossier.json yang merangkum isi output.
+// Dijalankan langsung dengan Node 22 (TypeScript tanpa build step).
+
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { buildDossier } from "./vendor/makefun-game.ts";
 
-const here = fileURLToPath(new URL(".", import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+// Sumber = folder file ini sendiri; output dari env, bawaan /output.
+const sourceDir = dirname(fileURLToPath(import.meta.url));
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
 
-mkdirSync(out, { recursive: true });
-for (const entry of readdirSync(out)) rmSync(join(out, entry), { recursive: true, force: true });
-cpSync(join(here, "game"), join(out, "game"), { recursive: true });
-mkdirSync(join(out, "screenshots"), { recursive: true });
-if (existsSync(join(here, "screenshots")))
-  cpSync(join(here, "screenshots"), join(out, "screenshots"), { recursive: true });
+// Kosongkan isi folder tanpa menghapus foldernya, agar sisa output lama
+// tidak tercampur dengan salinan terbaru.
+function clearContents(dir: string): void {
+  for (const entry of readdirSync(dir)) {
+    rmSync(join(dir, entry), { recursive: true, force: true });
+  }
+}
 
-const caps = {
+mkdirSync(outputDir, { recursive: true });
+clearContents(outputDir);
+
+// Game selalu wajib ada; screenshot disalin hanya bila foldernya tersedia.
+cpSync(join(sourceDir, "game"), join(outputDir, "game"), { recursive: true });
+const screenshotsDir = join(sourceDir, "screenshots");
+if (existsSync(screenshotsDir)) {
+  cpSync(screenshotsDir, join(outputDir, "screenshots"), { recursive: true });
+}
+
+// Batas ukuran/jumlah berkas sesuai kontrak hand-in make.fun.
+const dossier = buildDossier(outputDir, {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
   game_max_bytes: 50331648,
   game_path_max_bytes: 1000,
-};
-writeFileSync(join(out, "dossier.json"), buildDossier(out, caps));
-console.log("Twin Postcards: game/, screenshots/ and dossier.json written to " + out);
+});
+writeFileSync(join(outputDir, "dossier.json"), JSON.stringify(dossier, null, 2) + "\n");
+
+console.log(`Twin Postcards hand-in selesai: ${outputDir}`);
